@@ -81,9 +81,9 @@ bugs the recompilation may have. This table is updated as the playthrough goes.
 | 2 | ✅ Tested | Same as chapter 1. | Jaster's gun was invisible in Remaster/native mode (fixed in 0.14.0, [#65](../../pull/65)). |
 | 3 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 4 | ✅ Tested | Same as chapter 1. | Cinematic freeze/crash from IOP memory leak (fixed in 0.14.2, [#71](../../pull/71)). |
-| 5 | ⏳ TBD | | |
-| 6 | ⏳ TBD | | |
-| 7 | ⏳ TBD | | |
+| 5 | ✅ Tested | Same as chapter 1. | No bug found. |
+| 6 | ✅ Tested | Same as chapter 1. | No bug found. |
+| 7 | ✅ Tested | Same as chapter 1. | Doubled/ghosted images in cutscenes (fixed in 0.15.1, [#77](../../pull/77)). |
 | 8 | ⏳ TBD | | |
 | 9 | ⏳ TBD | | |
 | 10 | ⏳ TBD | | |
