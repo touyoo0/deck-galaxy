@@ -5,6 +5,10 @@ inicio las muestra en este idioma. Los títulos (`## versión - fecha`) se
 quedan como en `CHANGELOG.md`: son los que unen una versión con su
 traducción. Una versión que falte en este archivo se muestra en inglés.
 
+## 0.15.2 - 2026-12-06
+
+- Corregido un problema por el cual algunos enemigos y objetos compuestos se volvían invisibles en el renderizador nativo.
+
 ## 0.15.1 - 2026-12-06
 
 - Corregido el efecto de imágenes duplicadas en las cinemáticas en tiempo real del renderizador nativo.

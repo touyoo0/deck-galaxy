@@ -5,6 +5,10 @@ mostra in questa lingua. I titoli (`## versione - data`) restano come in
 `CHANGELOG.md`: sono loro a collegare una versione alla sua traduzione. Una
 versione che manca in questo file viene mostrata in inglese.
 
+## 0.15.2 - 2026-12-06
+
+- Risolto un problema per cui alcuni nemici e oggetti compositi diventavano invisibili nel renderer nativo.
+
 ## 0.15.1 - 2026-12-06
 
 - Risolto il problema delle immagini sdoppiate nelle sequenze animate in tempo reale con il renderer nativo.
