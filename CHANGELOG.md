@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed some enemies and composite objects turning invisible in the native renderer.
+
 ## 0.15.1 - 2026-12-06
 
 - Fixed doubled/ghosted images during in-engine cutscenes in the native renderer.

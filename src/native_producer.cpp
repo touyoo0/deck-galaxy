@@ -2746,7 +2746,7 @@ bool effect(const GSNativeEffect &e)
         // doubling across the whole image): left out too, the aura is outlined
         // from the character's own silhouette instead (outlineSprite).
         static const bool cblurGame = std::getenv("RG_NATIVE_CBLUR_GAME") != nullptr;
-        if (!cblurGame && op.source >= 0 && static_cast<uint32_t>(op.source) < e.bufferCount &&
+        if (!cblurGame && !tail && op.source >= 0 && static_cast<uint32_t>(op.source) < e.bufferCount &&
             (op.flags & GSNativeEffect::kBlend))
         {
             const GSNativeEffect::Buffer &src = e.buffers[op.source];
@@ -2754,7 +2754,7 @@ bool effect(const GSNativeEffect &e)
             const bool toScene = dst.base == 0u || (s.sceneBaseKnown && dst.base == s.sceneBase);
             const bool cblurTrail = src.base == 0x2A00u && src.fbw == 1u &&
                                     ((dst.base == 0x3F80u && dst.fbw == 1u) || toScene);
-            const bool cblurOverlay = src.base == 0x2A40u && toScene;
+            const bool cblurOverlay = src.base == 0x2A40u && src.fbw == 8u && !src.layer && toScene;
             if (cblurTrail || cblurOverlay)
             {
                 ++s.counts.opsTrailSkipped;
