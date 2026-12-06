@@ -82,7 +82,7 @@ bugs the recompilation may have. This table is updated as the playthrough goes.
 | 3 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 4 | ✅ Tested | Same as chapter 1. | Cinematic freeze/crash from IOP memory leak (fixed in 0.14.2, [#71](../../pull/71)). |
 | 5 | ✅ Tested | Same as chapter 1. | No bug found. |
-| 6 | ⏳ TBD | | |
+| 6 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 7 | ⏳ TBD | | |
 | 8 | ⏳ TBD | | |
 | 9 | ⏳ TBD | | |
