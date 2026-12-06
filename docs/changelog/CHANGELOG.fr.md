@@ -5,6 +5,14 @@ les affiche dans cette langue. Les titres (`## version - date`) restent comme
 dans `CHANGELOG.md` : ce sont eux qui relient une version à sa traduction. Une
 version absente de ce fichier s'affiche en anglais.
 
+## 0.15.1 - 2026-12-06
+
+- Correction des images dédoublées dans les cinématiques en temps réel avec le moteur de rendu natif.
+
+## 0.15.0 - 2026-12-06
+
+- Ajout des sauvegardes automatiques sur un emplacement dédié en lecture seule (toutes les 2 minutes par défaut, avec activation, intervalle et type de notification configurables dans F1 > Sauvegardes).
+
 ## 0.14.2 - 2026-11-28
 
 - Correction d'une fuite mémoire IOP sur les longues sessions qui pouvait bloquer le jeu au lancement d'une cinématique.

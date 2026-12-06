@@ -44,14 +44,26 @@ constexpr uint32_t kMagic = ps2_savestate::makeTag('R', 'G', 'S', 'S');
 // Bumped with any change to what the files hold.
 constexpr uint32_t kVersion = 2u;
 constexpr auto kGiveUpAfter = std::chrono::seconds(5);
+constexpr int kNoSlot = -1;
+
+// Auto-save settings and timer state.
+std::atomic<bool> g_autoSaveEnabled{true};
+std::atomic<int> g_autoSaveIntervalMinutes{2};
+std::atomic<int> g_autoSaveNotify{static_cast<int>(AutoSaveNotify::Text)};
+std::atomic<bool> g_autoSaveInFlight{false};
+std::atomic<bool> g_autoResetRequested{true};
+std::chrono::steady_clock::time_point g_autoLastTick{};
+double g_autoElapsedSeconds = 0.0;
 
 std::mutex g_messageMutex;
 // A message is an English format with at most one %s and its argument; it is
-// translated when the menu takes it (takeMessage), on the menu's thread.
+// translated when the menu takes it (takeNotification), on the menu's thread.
 struct Message
 {
     std::string format;
     std::string arg;
+    bool iconOnly = false;
+    bool autoSave = false;
 };
 std::deque<Message> g_messages;
 
@@ -64,8 +76,20 @@ void say(const std::string &format, const std::string &arg = {}, bool player = t
     if (player)
     {
         std::lock_guard lock(g_messageMutex);
-        g_messages.push_back({format, arg});
+        g_messages.push_back({format, arg, false, false});
     }
+}
+
+void notifyAutoSave()
+{
+    const auto mode = static_cast<AutoSaveNotify>(g_autoSaveNotify.load(std::memory_order_relaxed));
+    if (mode == AutoSaveNotify::None)
+        return;
+    std::lock_guard lock(g_messageMutex);
+    if (mode == AutoSaveNotify::Icon)
+        g_messages.push_back({{}, {}, true, true});
+    else
+        g_messages.push_back({"Auto-saved", {}, false, true});
 }
 
 // The settings folder: the one RG_SETTINGS_FILE is in, else the usual one.
@@ -86,16 +110,20 @@ std::filesystem::path stateDir()
 
 std::filesystem::path slotPath(int slot)
 {
+    if (slot == kAutoSaveSlot)
+        return stateDir() / "autosave.rgs";
     return stateDir() / ("slot" + std::to_string(slot) + ".rgs");
 }
 
 // A state is only good for the build that took it: it holds the machine under
 // that build's code, and a newer one (an update) would run it under other code.
-// Its build is kept beside it, `slotN.rev`; Continue offers only a state of
-// this build. The player's slots are left to him: loading one by hand still
-// loads it.
+// Its build is kept beside it, `slotN.rev` (or `autosave.rev`); Continue offers
+// only a state of this build. The player's slots are left to him: loading one
+// by hand still loads it.
 std::filesystem::path slotRevisionPath(int slot)
 {
+    if (slot == kAutoSaveSlot)
+        return stateDir() / "autosave.rev";
     return stateDir() / ("slot" + std::to_string(slot) + ".rev");
 }
 
@@ -113,17 +141,18 @@ bool slotFits(int slot)
     return file && revision == RG_REVISION;
 }
 
-// The slot Continue loads: the one saved last, of this build. 0: none.
+// The slot Continue loads: the one saved last, of this build (including the
+// auto-save slot). kNoSlot: none.
 int latestSlot()
 {
-    int best = 0;
+    int best = kNoSlot;
     time_t bestTime = 0;
-    for (int slot = 1; slot <= kSlots; ++slot)
+    for (int slot = kAutoSaveSlot; slot <= kSlots; ++slot)
     {
         struct stat info{};
         if (::stat(slotPath(slot).c_str(), &info) != 0 || info.st_size <= 0 || !slotFits(slot))
             continue;
-        if (best == 0 || info.st_mtime >= bestTime)
+        if (best == kNoSlot || info.st_mtime >= bestTime)
         {
             best = slot;
             bestTime = info.st_mtime;
@@ -132,9 +161,14 @@ int latestSlot()
     return best;
 }
 
-bool validSlot(int slot)
+bool validManualSlot(int slot)
 {
     return slot >= 1 && slot <= kSlots;
+}
+
+bool validAnySlot(int slot)
+{
+    return slot == kAutoSaveSlot || validManualSlot(slot);
 }
 
 // The file starts with the magic, the version, the size of the RAM and the
@@ -248,6 +282,8 @@ bool g_thumbAwaiting[kSlots + 1] = {};
 
 std::string thumbnailPrefix(int slot)
 {
+    if (slot == kAutoSaveSlot)
+        return "autosave.";
     return "slot" + std::to_string(slot) + ".";
 }
 
@@ -463,7 +499,7 @@ struct Pending
     std::atomic<bool> saved{false};
 };
 
-void doSave(PS2Runtime &runtime, int slot, std::shared_ptr<Pending> pending, bool &done)
+void doSave(PS2Runtime &runtime, int slot, std::shared_ptr<Pending> pending, bool &done, bool isAuto)
 {
     // The lists the game started are still running on the VIF1 thread; wait
     // for them so the memory and the registers belong to one moment.
@@ -491,7 +527,15 @@ void doSave(PS2Runtime &runtime, int slot, std::shared_ptr<Pending> pending, boo
             done = false;
             return;
         }
-        say("Could not save: %s", why);
+        if (isAuto)
+        {
+            std::fprintf(stderr, "[savestate] auto-save skipped: %s\n", why.c_str());
+            g_autoSaveInFlight.store(false, std::memory_order_relaxed);
+        }
+        else
+        {
+            say("Could not save: %s", why);
+        }
         done = true;
         return;
     }
@@ -504,7 +548,7 @@ void doSave(PS2Runtime &runtime, int slot, std::shared_ptr<Pending> pending, boo
         ++g_writers;
     }
     std::thread(
-        [slot, since = pending->since, raw = std::move(out.buffer())]
+        [slot, isAuto, since = pending->since, raw = std::move(out.buffer())]
         {
             std::lock_guard slotLock(g_slotLock[slot]);
             const std::vector<uint8_t> file = encodeFile(raw);
@@ -525,16 +569,34 @@ void doSave(PS2Runtime &runtime, int slot, std::shared_ptr<Pending> pending, boo
             }
             if (ok)
             {
-                std::fprintf(stderr, "[savestate] slot %d: %zu bytes (%zu on disk), after %.2f s\n", slot, raw.size(),
-                             file.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count());
-                writeSlotRevision(slot);
-                say("Saved to slot %s", std::to_string(slot));
+                if (isAuto)
+                {
+                    std::fprintf(stderr, "[savestate] auto-save: %zu bytes (%zu on disk), after %.2f s\n", raw.size(),
+                                 file.size(),
+                                 std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count());
+                    writeSlotRevision(slot);
+                    notifyAutoSave();
+                }
+                else
+                {
+                    std::fprintf(stderr, "[savestate] slot %d: %zu bytes (%zu on disk), after %.2f s\n", slot,
+                                 raw.size(), file.size(),
+                                 std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count());
+                    writeSlotRevision(slot);
+                    say("Saved to slot %s", std::to_string(slot));
+                }
                 thumbnailSaved(slot);
+            }
+            else if (isAuto)
+            {
+                std::fprintf(stderr, "[savestate] auto-save: could not write file\n");
             }
             else
             {
                 say("Could not write the save state");
             }
+            if (isAuto)
+                g_autoSaveInFlight.store(false, std::memory_order_relaxed);
             std::lock_guard lock(g_writerMutex);
             --g_writers;
             g_writerDone.notify_all();
@@ -548,9 +610,9 @@ void doSave(PS2Runtime &runtime, int slot, std::shared_ptr<Pending> pending, boo
 // the vblanks the guest runs first (1.5 s).
 constexpr auto kBootWait = std::chrono::seconds(20);
 constexpr uint64_t kBootTicks = 90;
-// The slot Continue is loading (0: none), and until when its load may be asked
-// again.
-int g_continueSlot = 0;
+// The slot Continue is loading (kNoSlot: none), and until when its load may be
+// asked again.
+int g_continueSlot = kNoSlot;
 std::chrono::steady_clock::time_point g_autoLoadDeadline{};
 
 void doLoad(PS2Runtime &runtime, int slot, bool &done)
@@ -563,7 +625,10 @@ void doLoad(PS2Runtime &runtime, int slot, bool &done)
         std::ifstream file(slotPath(slot), std::ios::binary | std::ios::ate);
         if (!file)
         {
-            say("Slot %s is empty", std::to_string(slot));
+            if (slot == kAutoSaveSlot)
+                say("Auto-save slot is empty");
+            else
+                say("Slot %s is empty", std::to_string(slot));
             return;
         }
         const std::streamsize size = file.tellg();
@@ -651,15 +716,116 @@ void doLoad(PS2Runtime &runtime, int slot, bool &done)
         say("Load failed: %s", error.what());
         return;
     }
+    resetAutoSaveTimer();
     if (slot != g_continueSlot)
-        say("Loaded slot %s", std::to_string(slot));
+    {
+        if (slot == kAutoSaveSlot)
+            say("Loaded auto-save");
+        else
+            say("Loaded slot %s", std::to_string(slot));
+    }
+}
+
+SlotInfo readSlotInfo(int slot, bool includePicture)
+{
+    SlotInfo entry;
+    struct stat info{};
+    if (::stat(slotPath(slot).c_str(), &info) != 0 || info.st_size <= 0)
+        return entry;
+    entry.used = true;
+    std::tm local{};
+    const time_t when = info.st_mtime;
+    localtime_r(&when, &local);
+    char text[32];
+    std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
+    entry.when = text;
+    if (includePicture)
+    {
+        std::error_code ec;
+        for (const auto &file : std::filesystem::directory_iterator(stateDir(), ec))
+            if (isThumbnailOf(file.path(), slot))
+                entry.picture = file.path().string();
+    }
+    return entry;
 }
 
 } // namespace
 
+void setAutoSaveEnabled(bool on)
+{
+    const bool was = g_autoSaveEnabled.exchange(on, std::memory_order_relaxed);
+    if (was != on)
+        resetAutoSaveTimer();
+}
+
+bool autoSaveEnabled()
+{
+    return g_autoSaveEnabled.load(std::memory_order_relaxed);
+}
+
+void setAutoSaveIntervalMinutes(int minutes)
+{
+    g_autoSaveIntervalMinutes.store(std::clamp(minutes, 1, 30), std::memory_order_relaxed);
+}
+
+int autoSaveIntervalMinutes()
+{
+    return g_autoSaveIntervalMinutes.load(std::memory_order_relaxed);
+}
+
+void setAutoSaveNotify(AutoSaveNotify mode)
+{
+    const int value = std::clamp(static_cast<int>(mode), 0, 2);
+    g_autoSaveNotify.store(value, std::memory_order_relaxed);
+}
+
+AutoSaveNotify autoSaveNotify()
+{
+    return static_cast<AutoSaveNotify>(g_autoSaveNotify.load(std::memory_order_relaxed));
+}
+
+void resetAutoSaveTimer()
+{
+    g_autoResetRequested.store(true, std::memory_order_relaxed);
+}
+
+bool tickAutoSave(bool playing)
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (g_autoResetRequested.exchange(false, std::memory_order_relaxed) ||
+        g_autoLastTick == std::chrono::steady_clock::time_point{})
+    {
+        g_autoElapsedSeconds = 0.0;
+        g_autoLastTick = now;
+    }
+    if (!g_autoSaveEnabled.load(std::memory_order_relaxed))
+    {
+        g_autoElapsedSeconds = 0.0;
+        g_autoLastTick = now;
+        return false;
+    }
+    if (!playing || g_autoSaveInFlight.load(std::memory_order_relaxed) ||
+        !ps2_stubs::getPadDebugSnapshot().ports[0][0].open)
+    {
+        g_autoLastTick = now;
+        return false;
+    }
+    const double dt = std::clamp(std::chrono::duration<double>(now - g_autoLastTick).count(), 0.0, 1.0);
+    g_autoLastTick = now;
+    g_autoElapsedSeconds += dt;
+    const double intervalSeconds =
+        static_cast<double>(std::clamp(g_autoSaveIntervalMinutes.load(std::memory_order_relaxed), 1, 30)) * 60.0;
+    if (g_autoElapsedSeconds >= intervalSeconds)
+    {
+        g_autoElapsedSeconds = 0.0;
+        return true;
+    }
+    return false;
+}
+
 void requestSave(PS2Runtime &runtime, int slot)
 {
-    if (!validSlot(slot))
+    if (!validManualSlot(slot))
         return;
     {
         // A picture left from an earlier request is not this save's.
@@ -672,15 +838,35 @@ void requestSave(PS2Runtime &runtime, int slot)
         [&runtime, slot, pending]
         {
             bool done = true;
-            doSave(runtime, slot, pending, done);
+            doSave(runtime, slot, pending, done, false);
+            return done;
+        });
+}
+
+void requestAutoSave(PS2Runtime &runtime)
+{
+    if (g_autoSaveInFlight.exchange(true, std::memory_order_relaxed))
+        return;
+    {
+        std::lock_guard lock(g_thumbMutex);
+        g_thumbPending[kAutoSaveSlot] = {};
+        g_thumbAwaiting[kAutoSaveSlot] = false;
+    }
+    auto pending = std::make_shared<Pending>();
+    runtime.eeScheduler().requestExecutorTask(
+        [&runtime, pending]
+        {
+            bool done = true;
+            doSave(runtime, kAutoSaveSlot, pending, done, true);
             return done;
         });
 }
 
 void requestLoad(PS2Runtime &runtime, int slot)
 {
-    if (!validSlot(slot))
+    if (!validAnySlot(slot))
         return;
+    resetAutoSaveTimer();
     runtime.eeScheduler().requestExecutorTask(
         [&runtime, slot]
         {
@@ -699,8 +885,9 @@ void requestAutoLoad(PS2Runtime &runtime)
     // Play, and the state loads once it has opened its pad: no sound and
     // broken textures otherwise.
     const int slot = latestSlot();
-    if (slot == 0)
+    if (slot == kNoSlot)
         return;
+    resetAutoSaveTimer();
     const auto started = std::chrono::steady_clock::now();
     g_continueSlot = slot;
     g_autoLoadDeadline = started + kBootWait;
@@ -721,7 +908,7 @@ void requestAutoLoad(PS2Runtime &runtime)
             bool done = true;
             doLoad(runtime, slot, done);
             if (done)
-                g_continueSlot = 0;
+                g_continueSlot = kNoSlot;
             return done;
         });
 }
@@ -736,39 +923,40 @@ SlotInfo autoSlot()
         return true;
     }();
     (void)cleaned;
-    SlotInfo entry;
     const int slot = latestSlot();
-    if (slot == 0)
-        return entry;
-    struct stat info{};
-    if (::stat(slotPath(slot).c_str(), &info) != 0)
-        return entry;
-    entry.used = true;
-    std::tm local{};
-    const time_t when = info.st_mtime;
-    localtime_r(&when, &local);
-    char text[32];
-    std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
-    entry.when = text;
-    return entry;
+    if (slot == kNoSlot)
+        return {};
+    return readSlotInfo(slot, false);
 }
 
-bool takeMessage(std::string &text)
+SlotInfo autoSaveSlot()
+{
+    return readSlotInfo(kAutoSaveSlot, true);
+}
+
+bool takeNotification(Notification &out)
 {
     std::lock_guard lock(g_messageMutex);
     if (g_messages.empty())
         return false;
     const Message message = std::move(g_messages.front());
     g_messages.pop_front();
-    text = dq8::ui::L(message.format);
-    if (const size_t at = text.find("%s"); at != std::string::npos)
-        text.replace(at, 2, dq8::ui::L(message.arg));
+    out.iconOnly = message.iconOnly;
+    out.autoSave = message.autoSave;
+    if (message.iconOnly)
+    {
+        out.text.clear();
+        return true;
+    }
+    out.text = dq8::ui::L(message.format);
+    if (const size_t at = out.text.find("%s"); at != std::string::npos)
+        out.text.replace(at, 2, dq8::ui::L(message.arg));
     return true;
 }
 
 void offerThumbnail(int slot, const uint8_t *rgba, uint32_t width, uint32_t height)
 {
-    if (!validSlot(slot) || !rgba || width == 0u || height == 0u)
+    if (!validAnySlot(slot) || !rgba || width == 0u || height == 0u)
         return;
     // A box filter down to kThumbnailWidth, the picture's own shape.
     Thumbnail small;
@@ -814,28 +1002,26 @@ std::vector<SlotInfo> slots()
 {
     std::vector<SlotInfo> result(kSlots);
     for (int slot = 1; slot <= kSlots; ++slot)
-    {
-        struct stat info{};
-        if (::stat(slotPath(slot).c_str(), &info) != 0 || info.st_size <= 0)
-            continue;
-        SlotInfo &entry = result[static_cast<size_t>(slot - 1)];
-        entry.used = true;
-        std::tm local{};
-        const time_t when = info.st_mtime;
-        localtime_r(&when, &local);
-        char text[32];
-        std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
-        entry.when = text;
-        std::error_code ec;
-        for (const auto &file : std::filesystem::directory_iterator(stateDir(), ec))
-            if (isThumbnailOf(file.path(), slot))
-                entry.picture = file.path().string();
-    }
+        result[static_cast<size_t>(slot - 1)] = readSlotInfo(slot, true);
     return result;
 }
 
 void install(PS2Runtime &runtime)
 {
+    if (const char *env = std::getenv("RG_AUTO_SAVE"); env && *env)
+        setAutoSaveEnabled(*env != '0');
+    if (const char *env = std::getenv("RG_AUTO_SAVE_INTERVAL"); env && *env)
+        setAutoSaveIntervalMinutes(std::atoi(env));
+    if (const char *env = std::getenv("RG_AUTO_SAVE_NOTIFY"); env && *env)
+    {
+        if (std::strcmp(env, "none") == 0 || std::strcmp(env, "0") == 0)
+            setAutoSaveNotify(AutoSaveNotify::None);
+        else if (std::strcmp(env, "icon") == 0 || std::strcmp(env, "1") == 0)
+            setAutoSaveNotify(AutoSaveNotify::Icon);
+        else if (std::strcmp(env, "text") == 0 || std::strcmp(env, "2") == 0)
+            setAutoSaveNotify(AutoSaveNotify::Text);
+    }
+
     const char *script = std::getenv("RG_STATE_SCRIPT");
     if (!script || !*script)
         return;
