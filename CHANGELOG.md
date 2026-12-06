@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-06
+
 - Added automatic save states on a dedicated load-only Auto-save slot (every 2 minutes by default, with configurable toggle, interval, and notification style in F1 > Saves).
 
 ## 0.14.2 - 2026-11-28
