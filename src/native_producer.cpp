@@ -102,8 +102,10 @@ struct State
     uint16_t layerWidth = 0u, layerHeight = 0u;
     int32_t layerBox[4] = {}; // the routed object's, x1 and y1 exclusive
     // Its viewport's depth row (z' = v22 z + v32 w), for depth read back
-    // (step 7b).
+    // (step 7b). Keeps the widest GS Z span (largest |v22|) seen on this flip
+    // so a distant-layer camera does not overwrite the main camera's mapping.
     float lastDepthScale = 0.0f, lastDepthOffset = 0.0f;
+    uint64_t depthScaleFlip = 0u;
     uint64_t depthReads = 0u, depthAnswered = 0u, depthNoTarget = 0u;
     uint32_t sceneBase = 0u;
     bool sceneBaseKnown = false;
@@ -1634,8 +1636,13 @@ bool mesh(const GSNativeMesh &mesh, const GSDrawState *drawState, const uint8_t 
         foldOffset(viewport, ofx, ofy);
         draw.camera = cameraOf(s, view, projection, viewport);
         s.lastCamera = draw.camera;
-        s.lastDepthScale = viewport[10];
-        s.lastDepthOffset = viewport[14];
+        const uint64_t flip = rg::graphics::guestFlips();
+        if (flip != s.depthScaleFlip || std::fabs(viewport[10]) >= std::fabs(s.lastDepthScale))
+        {
+            s.depthScaleFlip = flip;
+            s.lastDepthScale = viewport[10];
+            s.lastDepthOffset = viewport[14];
+        }
         draw.hasModel = true;
         std::memcpy(draw.model, model, sizeof(draw.model));
         draw.floatDepth = true;
