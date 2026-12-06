@@ -5,6 +5,10 @@ zeigt sie in dieser Sprache. Die Überschriften (`## Version - Datum`) bleiben
 wie in `CHANGELOG.md`: Über sie wird eine Version ihrer Übersetzung
 zugeordnet. Eine Version, die in dieser Datei fehlt, erscheint auf Englisch.
 
+## 0.15.2 - 2026-12-06
+
+- Behebung eines Fehlers, durch den einige Gegner und zusammengesetzte Objekte im nativen Renderer unsichtbar wurden.
+
 ## 0.15.1 - 2026-12-06
 
 - Behebung von doppelten bzw. Geisterbildern in Spielgrafik-Zwischensequenzen im nativen Renderer.
