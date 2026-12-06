@@ -631,7 +631,8 @@ bool Renderer::uploadMeshes(SDL_GPUDevice *device, SDL_GPUCommandBuffer *command
 
 void Renderer::drawMeshes(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass,
                           size_t first, size_t last, Id target, bool depthAttached, float targetW, float targetH,
-                          uint32_t targetScale, uint32_t sceneScale, SDL_GPUTexture *copy, uint32_t copyW, uint32_t copyH)
+                          uint32_t targetScale, uint32_t sceneScale, SDL_GPUTexture *copy, uint32_t copyW,
+                          uint32_t copyH, double depthRefV22, double depthRefV32)
 {
     if (!m_vertexBuffer || !m_indexBuffer)
         return;
@@ -684,7 +685,9 @@ void Renderer::drawMeshes(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands,
         // depth when it tests it. One that only writes depth (test ALWAYS:
         // the menus' text, with no 3D drawn yet) writes a constant without
         // one.
-        if (d.hasModel && !d.windowModel ? !camera : (m.depthTest != Compare::Always && !camera && !d.windowModel))
+        if (d.hasModel && !d.windowModel ? !camera
+                                         : (m.depthTest != Compare::Always && !camera && !d.windowModel &&
+                                            depthRefV22 == 0.0))
         {
             ++m_meshCounts.noCamera;
             continue;
@@ -859,7 +862,8 @@ void Renderer::drawMeshes(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands,
             // Object straight to the target's pixels (homogeneous): only the
             // depth needs mapping, Zgs to the clip z (Zgs - V32) / V22 as the
             // window-space draws below, with the program's depthScale.
-            const double v22 = camera ? camera->viewport[10] : 0.0, v32 = camera ? camera->viewport[14] : 0.0;
+            const double v22 = depthRefV22 != 0.0 ? depthRefV22 : (camera ? double(camera->viewport[10]) : 0.0);
+            const double v32 = depthRefV22 != 0.0 ? depthRefV32 : (camera ? double(camera->viewport[14]) : 0.0);
             const double zScale = v22 != 0.0 ? (1.0 / v22) : 0.0;
             const double zBias = v22 != 0.0 ? (-v32 / v22) : 0.0;
             const bool scaled = d.depthScale != 1.0f && v22 != 0.0;
@@ -889,14 +893,26 @@ void Renderer::drawMeshes(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands,
             {
                 // The program's depthScale and depthMax (see clipAndDepth). The
                 // cap is per vertex, before interpolation, as the program's.
+                // When multiple cameras share a depth target with different GS Z
+                // viewport ranges (e.g. a distant layer tucked behind the main
+                // camera's Z range), remap this camera's GS Z into the shared
+                // reference range (depthRefV22, depthRefV32).
                 const double v22 = camera->viewport[10], v32 = camera->viewport[14];
+                const double refV22 = depthRefV22 != 0.0 ? depthRefV22 : v22;
+                const double refV32 = depthRefV22 != 0.0 ? depthRefV32 : v32;
                 const bool scaled = d.depthScale != 1.0f && v22 != 0.0;
                 const double s = scaled ? double(d.depthScale) : 1.0;
-                clipAndDepth(d.model, cachedCam->viewProj, du.clip, du.depthRow, s,
-                             scaled ? (1.0 - s) * (1.0 + v32 / v22) * 0.5 : 0.0);
-                if (v22 != 0.0 && d.depthMax < 3.0e38f)
+                double effScale = s;
+                double effConst = scaled ? (1.0 - s) * (1.0 + v32 / v22) * 0.5 : 0.0;
+                if (refV22 != 0.0 && v22 != 0.0 && (v22 != refV22 || v32 != refV32))
                 {
-                    du.depthLimit[0] = float((1.0 - (double(d.depthMax) - v32) / v22) * 0.5);
+                    effScale = s * (v22 / refV22);
+                    effConst = ((refV22 + refV32) - s * (v22 + v32)) / (2.0 * refV22);
+                }
+                clipAndDepth(d.model, cachedCam->viewProj, du.clip, du.depthRow, effScale, effConst);
+                if (refV22 != 0.0 && d.depthMax < 3.0e38f)
+                {
+                    du.depthLimit[0] = float((1.0 - (double(d.depthMax) - refV32) / refV22) * 0.5);
                     du.depthLimit[1] = 1.0f;
                 }
                 hasCached3d = true;
@@ -921,12 +937,13 @@ void Renderer::drawMeshes(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands,
             for (int i = 0; i < 4; ++i)
                 du.clip[i * 5] = du.viewport[i * 5] = 1.0f;
             du.clip[10] = 0.0f;
-            if (camera && camera->viewport[10] != 0.0f)
+            const double v22 = depthRefV22 != 0.0 ? depthRefV22 : (camera ? double(camera->viewport[10]) : 0.0);
+            const double v32 = depthRefV22 != 0.0 ? depthRefV32 : (camera ? double(camera->viewport[14]) : 0.0);
+            if (v22 != 0.0)
             {
-                du.clip[10] = 1.0f / camera->viewport[10];
-                du.clip[14] = -camera->viewport[14] / camera->viewport[10];
+                du.clip[10] = float(1.0 / v22);
+                du.clip[14] = float(-v32 / v22);
                 // (w - z) / 2 with w = 1 and z = (Zgs - V32) / V22, in double.
-                const double v22 = camera->viewport[10], v32 = camera->viewport[14];
                 du.depthRow[2] = float(-0.5 / v22);
                 du.depthRow[3] = float(0.5 * (1.0 + v32 / v22));
             }
@@ -1101,6 +1118,33 @@ bool Renderer::drawFrame(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands, 
     }
     std::vector<Id> depthsCleared;
     const size_t count = m_frameMeshes.size();
+    // Cameras sharing a depth target can map clip z to different GS Z sub-ranges
+    // (e.g. a distant-layer camera at the far end of the main camera's Z range).
+    // Pick the widest GS Z span (largest |V22|) per depth target as its [0, 1]
+    // reference so all cameras and window-space draws compare on the same GS Z.
+    std::unordered_map<Id, std::pair<double, double>> depthRef;
+    {
+        Id scanCamId = 0u;
+        double scanV22 = 0.0, scanV32 = 0.0;
+        for (size_t k = 0; k < count; ++k)
+        {
+            const MeshDraw &d = m_frameMeshes[k];
+            if (d.depthTarget == 0u || !d.hasModel || d.windowModel || d.camera == 0u || d.indexCount == 0u)
+                continue;
+            if (d.camera != scanCamId)
+            {
+                scanCamId = d.camera;
+                const auto it = m_cameras.find(d.camera);
+                scanV22 = it != m_cameras.end() ? double(it->second.cam.viewport[10]) : 0.0;
+                scanV32 = it != m_cameras.end() ? double(it->second.cam.viewport[14]) : 0.0;
+            }
+            if (scanV22 == 0.0)
+                continue;
+            auto &ref = depthRef[d.depthTarget];
+            if (std::abs(scanV22) > std::abs(ref.first))
+                ref = {scanV22, scanV32};
+        }
+    }
     // Locate the last 3D draw into the scene target so Remaster SSAO composites
     // right after 3D geometry and before 2D HUD/menus are drawn.
     size_t last3dSceneDraw = count;
@@ -1299,8 +1343,17 @@ bool Renderer::drawFrame(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands, 
             const SDL_GPUViewport viewport{0.0f, 0.0f, float(gameW * targetScale), float(gameH * targetScale), 0.0f, 1.0f};
             SDL_SetGPUViewport(pass, &viewport);
             const GpuTarget &copied = m_gpuTargets[kFeedbackCopy]; // its texture may be the larger
+            double refV22 = 0.0, refV32 = 0.0;
+            if (depthId != 0u)
+            {
+                if (const auto it = depthRef.find(depthId); it != depthRef.end())
+                {
+                    refV22 = it->second.first;
+                    refV32 = it->second.second;
+                }
+            }
             drawMeshes(device, commands, pass, a, b, target, depthId != 0u, float(gameW), float(gameH), targetScale,
-                       scale, copy, copied.width, copied.height);
+                       scale, copy, copied.width, copied.height, refV22, refV32);
             SDL_EndGPURenderPass(pass);
             if (!ssaoApplied && scene && depthId != 0u && depthInfo.texture &&
                 a <= last3dSceneDraw && last3dSceneDraw < b)

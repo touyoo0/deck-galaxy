@@ -194,7 +194,8 @@ private:
     bool drawFrame(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands, uint32_t scale, std::string &error);
     void drawMeshes(SDL_GPUDevice *device, SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, size_t first,
                     size_t last, Id target, bool depthAttached, float targetW, float targetH, uint32_t targetScale,
-                    uint32_t sceneScale, SDL_GPUTexture *copy, uint32_t copyW, uint32_t copyH);
+                    uint32_t sceneScale, SDL_GPUTexture *copy, uint32_t copyW, uint32_t copyH, double depthRefV22,
+                    double depthRefV32);
     // m_gpuTargets' key for the copy a draw reading its own target reads.
     static constexpr Id kFeedbackCopy = 0xFFFFFFFFu;
     // A target's GPU texture (color, or depth), at least `minW` by `minH`

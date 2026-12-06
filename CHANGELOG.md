@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed distant buildings and background scenery showing through walls in the native renderer.
+
 ## 0.15.2 - 2026-12-06
 
 - Fixed some enemies and composite objects turning invisible in the native renderer.
