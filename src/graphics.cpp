@@ -436,8 +436,6 @@ void applyGameOption(const std::string &key, bool on)
         rg::quickscenes::setFastTransporter(on);
     else if (key == "remaster_mode")
         rg::remaster::setEnabled(on);
-    else if (key == "auto_save")
-        rg::savestate::setAutoSaveEnabled(on);
 }
 
 void applyGameNumber(const std::string &key, int value)
@@ -469,10 +467,6 @@ void applyGameNumber(const std::string &key, int value)
         rg::battlerates::setActionGauge(value);
     else if (key == "text_language")
         rg::textlanguage::setPreferred(value);
-    else if (key == "auto_save_interval")
-        rg::savestate::setAutoSaveIntervalMinutes(value);
-    else if (key == "auto_save_notify")
-        rg::savestate::setAutoSaveNotify(static_cast<rg::savestate::AutoSaveNotify>(value));
 }
 
 // The text's languages, numbered as Language > Text's choices.
@@ -530,8 +524,6 @@ const char *gameOptionBlocked(const std::string &key)
     }
     if (key == "text_language" && !installed().european)
         return "Needs your European disc: add it in the installer.";
-    if ((key == "auto_save_interval" || key == "auto_save_notify") && !rg::savestate::autoSaveEnabled())
-        return "Turn on Auto-save for this.";
     return nullptr;
 }
 
@@ -564,17 +556,6 @@ void saveWithThumbnail(PS2Runtime &runtime, dq8::gfx::SdlGpuBackend &backend, in
     backend.requestCapture(false,
                            [slot](dq8::gfx::SdlGpuCapture capture)
                            { rg::savestate::offerThumbnail(slot, capture.rgba.data(), capture.width, capture.height); });
-}
-
-void autoSaveWithThumbnail(PS2Runtime &runtime, dq8::gfx::SdlGpuBackend &backend)
-{
-    rg::savestate::requestAutoSave(runtime);
-    backend.requestCapture(false,
-                           [](dq8::gfx::SdlGpuCapture capture)
-                           {
-                               rg::savestate::offerThumbnail(rg::savestate::kAutoSaveSlot, capture.rgba.data(),
-                                                             capture.width, capture.height);
-                           });
 }
 // The longest gap between two pump() calls since the stats line last printed
 // it. The presenter loop calls pump several times a frame, so this is not the
@@ -808,22 +789,13 @@ bool pump(void *userData)
     }
     // The save states: the keys open the slot window, which asks for the slot
     // (a save or a load never happens without it). The request it makes runs
-    // on the EE executor; what it has to say comes back through takeNotification().
+    // on the EE executor; what it has to say comes back through takeMessage().
     if (g_savePresses.exchange(0u, std::memory_order_relaxed) != 0u && g_menu)
         g_menu->openSaveSlots(true);
     if (g_loadPresses.exchange(0u, std::memory_order_relaxed) != 0u && g_menu)
         g_menu->openSaveSlots(false);
-    const bool playing = g_runtime != nullptr && !g_hostPaused.load(std::memory_order_relaxed) &&
-                         (!g_menu || !g_menu->homeOpen());
-    if (rg::savestate::tickAutoSave(playing))
-        autoSaveWithThumbnail(*g_runtime, *backend);
-    for (rg::savestate::Notification notice; g_menu && rg::savestate::takeNotification(notice);)
-    {
-        if (notice.iconOnly)
-            g_menu->notify({}, dq8::ui::Icon::Disc, 2.5);
-        else
-            g_menu->notify(notice.text, notice.autoSave ? dq8::ui::Icon::Disc : dq8::ui::Icon::Info);
-    }
+    for (std::string text; g_menu && rg::savestate::takeMessage(text);)
+        g_menu->notify(text, dq8::ui::Icon::Info);
     // Changes made on the game's Settings screen (its pages are there with
     // the menu alone), kept as the menu's own.
     for (rg::settingspages::Change change; g_menu && rg::settingspages::takeChange(change);)
@@ -1005,11 +977,6 @@ std::unique_ptr<dq8::ui::Overlay> createMenu(PS2Runtime &runtime, dq8::gfx::SdlG
     };
     host.saveSlotSave = [&runtime, &backend](int slot) { saveWithThumbnail(runtime, backend, slot); };
     host.saveSlotLoad = [&runtime](int slot) { rg::savestate::requestLoad(runtime, slot); };
-    host.autoSaveSlot = [] {
-        const rg::savestate::SlotInfo info = rg::savestate::autoSaveSlot();
-        return dq8::ui::HostServices::SaveSlot{info.used, info.when, info.picture};
-    };
-    host.autoSaveLoad = [&runtime] { rg::savestate::requestLoad(runtime, rg::savestate::kAutoSaveSlot); };
     // Continue on the home screen, and the state it loads.
     host.autoSlot = [] {
         const rg::savestate::SlotInfo info = rg::savestate::autoSlot();
@@ -1098,15 +1065,6 @@ std::unique_ptr<dq8::ui::Overlay> createMenu(PS2Runtime &runtime, dq8::gfx::SdlG
     // Numbers against the game's own (100) show as multipliers, 1.0x.
     constexpr const char *kTimes = dq8::ui::kMultiplierFormat;
     host.gameOptions = {
-        {"auto_save", "Auto-save",
-         "Automatically saves the game to a dedicated auto-save slot at regular intervals. Loading any save state resets the timer.",
-         true, 0, 0, 0, "", 1, true, false, "saves"},
-        {"auto_save_interval", "Auto-save interval",
-         "Minutes between automatic save states while playing (paused time does not count).",
-         false, 1, 30, 2, "%d min", 1, true, false, "saves"},
-        {"auto_save_notify", "Auto-save notification",
-         "What to show on screen when an automatic save state is written.",
-         false, 0, 2, 2, "", 1, true, false, "saves", {"None", "Icon", "Text"}},
         {"remaster_mode", "Remaster mode",
          "Modernizes the native renderer with mipmaps, 16x anisotropic filtering, smooth palette textures and "
          "contrast-adaptive sharpening, while keeping low GPU power draw on Steam Deck.",

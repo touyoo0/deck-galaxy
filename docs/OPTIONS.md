@@ -24,13 +24,10 @@ A and ✕ are the same button, B and ○, X and ▢, Y and △):
 
 The menu has ten pages, written here as F1 > Game and so on:
 
-- **Saves**: the dedicated load-only Auto-save slot at the top of Load,
-  followed by the five slots to save into on the left and load from on the
-  right, each with its picture and time; a used slot asks before it is
-  overwritten. Choosing one closes the menu and does it. Below the slots,
-  **Auto-save** lets you enable or disable automatic save states, set the
-  interval in minutes (default 2), and choose the notification style (None,
-  Icon, or Text). Not on the home screen.
+- **Save states**: the five slots to save into on the left, the five to
+  load from on the right, each with its picture and time; a used slot asks
+  before it is overwritten. Choosing one closes the menu and does it. Not on
+  the home screen.
 - **Actions**: pause, fast-forward and its speed, mute, screenshots (take one, take one with the menu, open the
   folder) and the renderer statistics. Not on the home screen.
 
@@ -61,8 +58,8 @@ whose files are missing.
 
 | Key | |
 |---|---|
-| F2 | Save: the five manual slots, to pick where (see [SAVESTATES.md](SAVESTATES.md)) |
-| F3 | Load: the Auto-save slot and the five manual slots, to pick which |
+| F2 | Save: the five slots, to pick where (see [SAVESTATES.md](SAVESTATES.md)) |
+| F3 | Load: the five slots, to pick which |
 | F5 | Pause |
 | F4 | Fast-forward |
 | F6 | Free camera |

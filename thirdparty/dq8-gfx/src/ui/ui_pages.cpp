@@ -157,12 +157,12 @@ std::string conflictWith(const gfx::PadConfig &config, PadInput input, bool keyb
     }
     return {};
 }
-// One save state's row: its picture, title and time. Returns true when chosen;
+// One save state's row: its picture, slot and time. Returns true when chosen;
 // the item is the row's, for the caller to focus (Steam Deck fork: added).
-bool slotRow(int id, const std::string &title, const HostServices::SaveSlot &entry, bool enabled, float thumbHeight) {
+bool slotRow(int slot, const HostServices::SaveSlot &entry, bool enabled, float thumbHeight) {
     const float thumbWidth = thumbHeight * 1.6f, pad = em(0.4f);
     const float rowHeight = thumbHeight + 2.0f * pad;
-    ImGui::PushID(id);
+    ImGui::PushID(slot);
     ImGui::BeginDisabled(!enabled);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const bool pressed = ImGui::Selectable("##slot", false, 0, ImVec2(0.0f, rowHeight));
@@ -176,6 +176,7 @@ bool slotRow(int id, const std::string &title, const HostServices::SaveSlot &ent
         list->AddRectFilled(thumbMin, thumbMax, withAlpha(palette::kBorderInner, 0.8f), em(0.2f));
     list->AddRect(thumbMin, thumbMax, withAlpha(palette::kBorder, enabled ? 0.4f : 0.15f), em(0.2f));
     const float textX = thumbMax.x + em(1.0f);
+    const std::string title = Lf("Slot %d", slot);
     list->AddText(ImVec2(textX, at.y + pad + em(0.3f)), enabled ? palette::kText : palette::kTextMuted, title.c_str());
     const std::string when = entry.used ? entry.when : std::string(L("empty"));
     list->AddText(ImVec2(textX, at.y + pad + em(1.6f)), entry.used ? palette::kGold : palette::kTextMuted,
@@ -183,10 +184,6 @@ bool slotRow(int id, const std::string &title, const HostServices::SaveSlot &ent
     ImGui::EndDisabled();
     ImGui::PopID();
     return pressed;
-}
-
-bool slotRow(int slot, const HostServices::SaveSlot &entry, bool enabled, float thumbHeight) {
-    return slotRow(slot, Lf("Slot %d", slot), entry, enabled, thumbHeight);
 }
 } // namespace
 
@@ -469,11 +466,8 @@ void Overlay::drawSavesPage() {
     const std::vector<HostServices::SaveSlot> slots = m_host.saveSlots ? m_host.saveSlots() : std::vector<HostServices::SaveSlot>{};
     if (slots.empty())
         return;
-    const bool hasAutoSlot = static_cast<bool>(m_host.autoSaveSlot && m_host.autoSaveLoad);
-    const HostServices::SaveSlot autoEntry = hasAutoSlot ? m_host.autoSaveSlot() : HostServices::SaveSlot{};
     const float thumbHeight = em(2.9f);
     int chosenSave = 0, chosenLoad = 0;
-    bool chosenAutoLoad = false;
     if (ImGui::BeginTable("##slots", 2, ImGuiTableFlags_None)) {
         ImGui::TableSetupColumn("save", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("load", ImGuiTableColumnFlags_WidthStretch);
@@ -485,21 +479,6 @@ void Overlay::drawSavesPage() {
             ImGui::TextUnformatted(L(saving ? "Save" : "Load"));
             ImGui::PopFont();
             ImGui::Dummy(ImVec2(0.0f, em(0.2f)));
-        }
-        if (hasAutoSlot) {
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(1);
-            ImGui::PushID(1);
-            if (slotRow(0, L("Auto-save"), autoEntry, autoEntry.used, thumbHeight))
-                chosenAutoLoad = true;
-            ImGui::PopID();
-            ImGui::TableNextRow();
-            for (int column = 0; column < 2; ++column) {
-                ImGui::TableSetColumnIndex(column);
-                ImGui::Dummy(ImVec2(0.0f, em(0.15f)));
-                ImGui::Separator();
-                ImGui::Dummy(ImVec2(0.0f, em(0.15f)));
-            }
         }
         for (int index = 0; index < static_cast<int>(slots.size()); ++index) {
             ImGui::TableNextRow();
@@ -514,17 +493,10 @@ void Overlay::drawSavesPage() {
         }
         ImGui::EndTable();
     }
-    const bool anyUsed = (hasAutoSlot && autoEntry.used) ||
-                         std::any_of(slots.begin(), slots.end(), [](const HostServices::SaveSlot &slot) { return slot.used; });
-    if (!anyUsed)
+    if (std::none_of(slots.begin(), slots.end(), [](const HostServices::SaveSlot &slot) { return slot.used; }))
         mutedText("%s", L("No save state yet"));
 
-    if (chosenAutoLoad) {
-        m_slotLast = 0;
-        setMenuOpen(false);
-        if (m_host.autoSaveLoad)
-            m_host.autoSaveLoad();
-    } else if (chosenLoad != 0) {
+    if (chosenLoad != 0) {
         const int slot = chosenLoad;
         m_slotLast = slot;
         setMenuOpen(false);
@@ -541,8 +513,6 @@ void Overlay::drawSavesPage() {
                 m_host.saveSlotSave(slot);
         }
     }
-
-    drawGameOptions("saves", "", "Auto-save");
 
     // The overwrite question, as the slot window asks it.
     constexpr const char *kQuestion = "##overwritepage";
@@ -1188,28 +1158,16 @@ void Overlay::drawSaveSlots() {
             return;
         }
     }
-    const bool hasAutoSlot = !saving && static_cast<bool>(m_host.autoSaveSlot && m_host.autoSaveLoad);
-    const HostServices::SaveSlot autoEntry = hasAutoSlot ? m_host.autoSaveSlot() : HostServices::SaveSlot{};
-    const bool anyUsed = (hasAutoSlot && autoEntry.used) ||
-                         std::any_of(slots.begin(), slots.end(), [](const HostServices::SaveSlot &slot) { return slot.used; });
+    const bool anyUsed = std::any_of(slots.begin(), slots.end(), [](const HostServices::SaveSlot &slot) { return slot.used; });
     // Where the cursor starts: the slot used last, or for a load the first one
-    // that holds something (including the auto-save slot).
-    int focus = saving ? std::clamp(m_slotLast, 1, static_cast<int>(slots.size()))
-                       : std::clamp(m_slotLast, hasAutoSlot ? 0 : 1, static_cast<int>(slots.size()));
-    if (!saving) {
-        const bool focusUsed = focus == 0 ? (hasAutoSlot && autoEntry.used) : slots[focus - 1].used;
-        if (!focusUsed) {
-            if (hasAutoSlot && autoEntry.used) {
-                focus = 0;
-            } else {
-                for (int index = 0; index < static_cast<int>(slots.size()); ++index)
-                    if (slots[index].used) {
-                        focus = index + 1;
-                        break;
-                    }
+    // that holds something.
+    int focus = std::clamp(m_slotLast, 1, static_cast<int>(slots.size()));
+    if (!saving && !slots[focus - 1].used)
+        for (int index = 0; index < static_cast<int>(slots.size()); ++index)
+            if (slots[index].used) {
+                focus = index + 1;
+                break;
             }
-        }
-    }
 
     centerNextWindow();
     if (m_slotFocus)
@@ -1223,18 +1181,6 @@ void Overlay::drawSaveSlots() {
             mutedText("%s", L("No save state yet"));
         const float thumbHeight = em(3.6f);
         int chosen = 0;
-        bool chosenAuto = false;
-        if (hasAutoSlot) {
-            if (slotRow(0, L("Auto-save"), autoEntry, autoEntry.used, thumbHeight))
-                chosenAuto = true;
-            if (m_slotFocus && focus == 0) {
-                ImGui::FocusItem();
-                ImGui::SetNavCursorVisible(true);
-            }
-            ImGui::Dummy(ImVec2(0.0f, em(0.25f)));
-            ImGui::Separator();
-            ImGui::Dummy(ImVec2(0.0f, em(0.25f)));
-        }
         for (int index = 0; index < static_cast<int>(slots.size()); ++index) {
             const int slot = index + 1;
             const HostServices::SaveSlot &entry = slots[index];
@@ -1246,12 +1192,7 @@ void Overlay::drawSaveSlots() {
             }
         }
         m_slotFocus = false;
-        if (chosenAuto) {
-            m_slotLast = 0;
-            closeSaveSlots();
-            if (m_host.autoSaveLoad)
-                m_host.autoSaveLoad();
-        } else if (chosen != 0) {
+        if (chosen != 0) {
             m_slotLast = chosen;
             if (saving && slots[chosen - 1].used) {
                 m_slotConfirm = chosen;
