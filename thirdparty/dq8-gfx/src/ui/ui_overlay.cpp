@@ -345,10 +345,9 @@ void Overlay::toggleMenu(bool fromController) {
 void Overlay::notify(std::string text, Icon kind, double seconds, std::string picture) {
     if (!m_settings.notifications)
         return;
-    if (!text.empty())
-        text = L(text);
+    text = L(text);
     for (Toast &toast : m_toasts)
-        if (toast.text == text && toast.icon == kind) {
+        if (toast.text == text) {
             toast.startedAt = std::max(toast.startedAt, now() - 0.2);
             toast.duration = seconds;
             return;
@@ -2057,9 +2056,7 @@ void Overlay::drawToasts() {
         ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - em(0.8f) + slide, y),
                                 ImGuiCond_Always, ImVec2(1.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-        const bool iconOnly = toast.text.empty() && toast.picture.empty();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                            iconOnly ? ImVec2(em(0.6f), em(0.6f)) : ImVec2(em(1.0f), em(0.6f)));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em(1.0f), em(0.6f)));
         char name[16];
         std::snprintf(name, sizeof(name), "##toast%zu", slot);
         if (ImGui::Begin(name, nullptr, flags)) {
@@ -2077,13 +2074,6 @@ void Overlay::drawToasts() {
                 ImGui::Dummy(ImVec2(0.0f, std::max(0.0f, (side - ImGui::GetTextLineHeight()) * 0.5f - em(0.2f))));
                 ImGui::TextUnformatted(toast.text.c_str());
                 ImGui::EndGroup();
-            } else if (iconOnly) {
-                const float side = em(1.4f);
-                const ImVec2 pos = ImGui::GetCursorScreenPos();
-                ImGui::Dummy(ImVec2(side, side));
-                drawIcon(ImGui::GetWindowDrawList(), toast.icon,
-                         pixelCentre(ImVec2(pos.x + side * 0.5f, pos.y + side * 0.5f)),
-                         side * 0.85f, withAlpha(palette::kGold, alpha));
             } else {
                 const IconRoom room = iconRoom(em(1.15f));
                 ImGui::SameLine(0.0f, em(0.6f));

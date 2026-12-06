@@ -5,14 +5,6 @@ inicio las muestra en este idioma. Los títulos (`## versión - fecha`) se
 quedan como en `CHANGELOG.md`: son los que unen una versión con su
 traducción. Una versión que falte en este archivo se muestra en inglés.
 
-## 0.15.1 - 2026-12-06
-
-- Corregido el efecto de imágenes duplicadas en las cinemáticas en tiempo real del renderizador nativo.
-
-## 0.15.0 - 2026-12-06
-
-- Añadido el guardado automático en una ranura dedicada de solo carga (cada 2 minutos por defecto, con activación, intervalo y tipo de notificación configurables en F1 > Guardados).
-
 ## 0.14.2 - 2026-11-28
 
 - Corregida una fuga de memoria IOP en sesiones largas que podía bloquear el juego al iniciar una cinemática.

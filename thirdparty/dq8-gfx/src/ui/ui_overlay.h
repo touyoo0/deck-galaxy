@@ -232,9 +232,6 @@ struct HostServices {
     std::function<std::vector<SaveSlot>()> saveSlots;
     std::function<void(int slot)> saveSlotSave;
     std::function<void(int slot)> saveSlotLoad;
-    // The dedicated auto-save slot (load-only, overwritten automatically).
-    std::function<SaveSlot()> autoSaveSlot;
-    std::function<void()> autoSaveLoad;
     // The state the host keeps by itself (Steam Deck fork: added): what the
     // home screen's Continue loads, and when it was written. `autoSave` is asked
     // when the window leaves the front, `continueGame` when Continue is chosen

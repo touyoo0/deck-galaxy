@@ -2740,26 +2740,17 @@ bool effect(const GSNativeEffect &e)
         // buffer (03f80) from 02a00's corner. Drawn so, the mask's trail
         // grows into a wide smear that lights the floor (the Lightning Sword
         // aura); the GS's frame has none. Left out.
-        // CBlurDraw's last sprite lays the previous frame masked by that 64x64
-        // buffer (02a40, fbw 8) over the scene a pixel or two off (in cutscenes
-        // with the -32px letterbox shift, a stuck 03f80 mask causes recursive
-        // doubling across the whole image): left out too, the aura is outlined
-        // from the character's own silhouette instead (outlineSprite).
-        static const bool cblurGame = std::getenv("RG_NATIVE_CBLUR_GAME") != nullptr;
-        if (!cblurGame && op.source >= 0 && static_cast<uint32_t>(op.source) < e.bufferCount &&
-            (op.flags & GSNativeEffect::kBlend))
+        // CBlurDraw's last sprite lays that 64x64 mask over the frame (a texel
+        // of it is 8 pixels, a glow far too coarse and wide): left out too,
+        // the aura is outlined from the character's own silhouette instead
+        // (outlineSprite).
+        if (op.source >= 0 && static_cast<uint32_t>(op.source) < e.bufferCount && (op.flags & GSNativeEffect::kBlend) &&
+            e.buffers[op.source].base == 0x2A00u && e.buffers[op.source].fbw == 1u &&
+            ((e.buffers[op.target].base == 0x3F80u && e.buffers[op.target].fbw == 1u) || e.buffers[op.target].base == 0u) &&
+            !std::getenv("RG_NATIVE_CBLUR_GAME"))
         {
-            const GSNativeEffect::Buffer &src = e.buffers[op.source];
-            const GSNativeEffect::Buffer &dst = e.buffers[op.target];
-            const bool toScene = dst.base == 0u || (s.sceneBaseKnown && dst.base == s.sceneBase);
-            const bool cblurTrail = src.base == 0x2A00u && src.fbw == 1u &&
-                                    ((dst.base == 0x3F80u && dst.fbw == 1u) || toScene);
-            const bool cblurOverlay = src.base == 0x2A40u && toScene;
-            if (cblurTrail || cblurOverlay)
-            {
-                ++s.counts.opsTrailSkipped;
-                continue;
-            }
+            ++s.counts.opsTrailSkipped;
+            continue;
         }
         const GSNativeEffect::Buffer &into = e.buffers[op.target];
         const native::Id target = targetFor(s, into.base, into.width ? into.width : std::max(into.fbw, 1u) * 64u,
