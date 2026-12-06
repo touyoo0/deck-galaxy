@@ -83,7 +83,7 @@ bugs the recompilation may have. This table is updated as the playthrough goes.
 | 4 | ✅ Tested | Same as chapter 1. | Cinematic freeze/crash from IOP memory leak (fixed in 0.14.2, [#71](../../pull/71)). |
 | 5 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 6 | ✅ Tested | Same as chapter 1. | No bug found. |
-| 7 | ⏳ TBD | | |
+| 7 | ✅ Tested | Same as chapter 1. | Doubled/ghosted images in cutscenes (fixed in 0.15.1, [#77](../../pull/77)). |
 | 8 | ⏳ TBD | | |
 | 9 | ⏳ TBD | | |
 | 10 | ⏳ TBD | | |
