@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.3 - 2026-12-06
+
 - Fixed distant buildings and background scenery showing through walls in the native renderer.
 
 ## 0.15.2 - 2026-12-06
