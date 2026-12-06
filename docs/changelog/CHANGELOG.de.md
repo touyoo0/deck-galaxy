@@ -5,6 +5,10 @@ zeigt sie in dieser Sprache. Die Überschriften (`## Version - Datum`) bleiben
 wie in `CHANGELOG.md`: Über sie wird eine Version ihrer Übersetzung
 zugeordnet. Eine Version, die in dieser Datei fehlt, erscheint auf Englisch.
 
+## 0.15.1 - 2026-12-06
+
+- Behebung von doppelten bzw. Geisterbildern in Spielgrafik-Zwischensequenzen im nativen Renderer.
+
 ## 0.15.0 - 2026-12-06
 
 - Automatisches Speichern in einem eigenen, nur ladbaren Platz hinzugefügt (standardmäßig alle 2 Minuten, mit umschaltbarer Aktivierung, Intervall und Benachrichtigungsart unter F1 > Spielstände).

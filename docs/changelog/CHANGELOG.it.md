@@ -5,6 +5,10 @@ mostra in questa lingua. I titoli (`## versione - data`) restano come in
 `CHANGELOG.md`: sono loro a collegare una versione alla sua traduzione. Una
 versione che manca in questo file viene mostrata in inglese.
 
+## 0.15.1 - 2026-12-06
+
+- Risolto il problema delle immagini sdoppiate nelle sequenze animate in tempo reale con il renderer nativo.
+
 ## 0.15.0 - 2026-12-06
 
 - Aggiunto il salvataggio automatico in uno slot dedicato di sola lettura (ogni 2 minuti per impostazione predefinita, con attivazione, intervallo e tipo di notifica configurabili in F1 > Salvataggi).
