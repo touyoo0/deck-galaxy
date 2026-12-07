@@ -5,6 +5,10 @@ zeigt sie in dieser Sprache. Die Überschriften (`## Version - Datum`) bleiben
 wie in `CHANGELOG.md`: Über sie wird eine Version ihrer Übersetzung
 zugeordnet. Eine Version, die in dieser Datei fehlt, erscheint auf Englisch.
 
+## 0.15.4 - 2026-12-07
+
+- Behebung eines Einfrierens/Absturzes nach langen Sitzungen oder Zwischensequenzen durch Überlauf der EE-Callback-Stapel in den Spiel-Heap (auch beim Laden bestehender Spielstände).
+
 ## 0.15.3 - 2026-12-06
 
 - Behebung eines Fehlers, durch den entfernte Gebäude und Hintergründe im nativen Renderer durch Wände sichtbar waren.

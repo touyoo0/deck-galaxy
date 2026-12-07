@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.15.4 - 2026-12-07
+
+- Fixed a freeze/crash after long sessions or cutscenes caused by EE callback stacks overflowing into the game heap (including when loading existing save states).
+
 ## 0.15.3 - 2026-12-06
 
 - Fixed distant buildings and background scenery showing through walls in the native renderer.

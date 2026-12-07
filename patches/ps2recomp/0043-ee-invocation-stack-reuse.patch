@@ -1,0 +1,132 @@
+diff --git a/ps2xRuntime/include/runtime/ee_scheduler.h b/ps2xRuntime/include/runtime/ee_scheduler.h
+--- a/ps2xRuntime/include/runtime/ee_scheduler.h
++++ b/ps2xRuntime/include/runtime/ee_scheduler.h
+@@ -391,6 +391,7 @@
+     [[noreturn]] void invokeCurrentSequence(std::vector<GuestInvocation> invocations);
+     [[nodiscard]] bool hasInvocation(GuestInvocationKind kind, uint64_t tag) const;
+     [[nodiscard]] uint32_t invocationStackTop();
++    void releaseInvocationStack(int threadId, size_t depth);
+     void releaseInvocationStacks(int threadId);
+ 
+     int addIrqHandler(bool dmac,
+diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runtime.cpp
+--- a/ps2xRuntime/src/lib/ps2_runtime.cpp
++++ b/ps2xRuntime/src/lib/ps2_runtime.cpp
+@@ -2181,8 +2181,18 @@
+ 
+ void PS2Runtime::setGuestHeapCeiling(uint32_t ceiling)
+ {
+-    std::lock_guard<std::mutex> lock(m_guestHeapMutex);
+-    m_guestHeapCeiling = ceiling;
++    {
++        std::lock_guard<std::mutex> lock(m_guestHeapMutex);
++        m_guestHeapCeiling = ceiling;
++    }
++    {
++        std::lock_guard<std::mutex> lock(m_asyncCallbackStackMutex);
++        const uint32_t clamped = std::min(ceiling, PS2_RAM_SIZE);
++        if (clamped > m_asyncCallbackStackFloor)
++        {
++            m_asyncCallbackStackFloor = clamped;
++        }
++    }
+ }
+ 
+ uint32_t PS2Runtime::guestHeapCeiling() const
+diff --git a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
+--- a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
++++ b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
+@@ -359,6 +359,14 @@
+             {
+                 GuestInvocation completed = std::move(running->invocations.back());
+                 running->invocations.pop_back();
++                if (running->invocations.empty())
++                {
++                    releaseInvocationStacks(running->id);
++                }
++                else
++                {
++                    releaseInvocationStack(running->id, running->invocations.size());
++                }
+                 if (completed.onComplete)
+                 {
+                     try
+@@ -1551,6 +1559,18 @@
+ // Stacks are keyed per (thread, depth) and the pool only bumps down, so without
+ // this every thread that ever took an invocation holds 16 KiB forever -- DQ8
+ // starts one thread per movie and drained all 16 slots on the second one.
++void EeScheduler::releaseInvocationStack(int threadId, size_t depth)
++{
++    const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(threadId)) << 32u) |
++                         static_cast<uint32_t>(depth);
++    const auto it = m_invocationStackTops.find(key);
++    if (it != m_invocationStackTops.end())
++    {
++        m_freeInvocationStacks.push_back(it->second);
++        m_invocationStackTops.erase(it);
++    }
++}
++
+ void EeScheduler::releaseInvocationStacks(int threadId)
+ {
+     const uint64_t prefix = static_cast<uint64_t>(static_cast<uint32_t>(threadId)) << 32u;
+@@ -2217,6 +2237,7 @@
+     item.suspendCount = 0;
+     item.wakeupCount = 0;
+     item.invocations.clear();
++    releaseInvocationStacks(item.id);
+ }
+ 
+ void EeScheduler::removeFromWaitObject(GuestThread &item)
+@@ -3516,9 +3537,51 @@
+         }
+     }
+     {
++        const uint32_t heapCeiling = m_runtime.guestHeapCeiling();
+         std::lock_guard lock(m_runtime.m_asyncCallbackStackMutex);
+         m_runtime.m_asyncCallbackStackFloor = in.get<uint32_t>();
+         m_runtime.m_asyncCallbackStackTop = in.get<uint32_t>();
++        if (heapCeiling > m_runtime.m_asyncCallbackStackFloor)
++        {
++            m_runtime.m_asyncCallbackStackFloor = std::min(heapCeiling, PS2_RAM_SIZE);
++        }
++        // Older save states kept invocation stacks pinned per (thread, depth)
++        // and could have carved slots below the heap ceiling. Saves never
++        // capture an active callback, so reclaim idle stacks and drop any
++        // that overlapped the game heap.
++        constexpr uint32_t kInvocationStackSize = 0x4000u;
++        const uint32_t floor = m_runtime.m_asyncCallbackStackFloor;
++        const auto inSafeRange = [floor](uint32_t top) -> bool
++        {
++            return top >= floor + kInvocationStackSize - 0x10u;
++        };
++        for (auto it = m_invocationStackTops.begin(); it != m_invocationStackTops.end();)
++        {
++            const int tid = static_cast<int>(static_cast<uint32_t>(it->first >> 32u));
++            const size_t depth = static_cast<size_t>(it->first & 0xFFFFFFFFu);
++            const auto threadIt = m_threads.find(tid);
++            const bool active = threadIt != m_threads.end() && depth < threadIt->second.invocations.size();
++            if (!active)
++            {
++                if (inSafeRange(it->second))
++                {
++                    m_freeInvocationStacks.push_back(it->second);
++                }
++                it = m_invocationStackTops.erase(it);
++            }
++            else
++            {
++                ++it;
++            }
++        }
++        m_freeInvocationStacks.erase(
++            std::remove_if(m_freeInvocationStacks.begin(), m_freeInvocationStacks.end(),
++                           [&inSafeRange](uint32_t top) { return !inSafeRange(top); }),
++            m_freeInvocationStacks.end());
++        if (m_invocationStackTops.empty() && m_runtime.m_asyncCallbackStackTop < floor)
++        {
++            m_runtime.m_asyncCallbackStackTop = floor;
++        }
+     }
+     {
+         std::lock_guard lock(m_runtime.m_eeKernelStateMutex);

@@ -5,6 +5,10 @@ les affiche dans cette langue. Les titres (`## version - date`) restent comme
 dans `CHANGELOG.md` : ce sont eux qui relient une version à sa traduction. Une
 version absente de ce fichier s'affiche en anglais.
 
+## 0.15.4 - 2026-12-07
+
+- Correction d'un blocage/crash après de longues sessions ou cinématiques causé par le débordement des piles de callbacks EE dans le tas du jeu (y compris depuis les sauvegardes rapides existantes).
+
 ## 0.15.3 - 2026-12-06
 
 - Correction des bâtiments et décors distants visibles à travers les murs avec le moteur de rendu natif.

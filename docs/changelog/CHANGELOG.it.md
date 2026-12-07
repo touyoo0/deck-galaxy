@@ -5,6 +5,10 @@ mostra in questa lingua. I titoli (`## versione - data`) restano come in
 `CHANGELOG.md`: sono loro a collegare una versione alla sua traduzione. Una
 versione che manca in questo file viene mostrata in inglese.
 
+## 0.15.4 - 2026-12-07
+
+- Risolto un blocco/crash dopo lunghe sessioni o filmati causato dallo sconfinamento degli stack di callback EE nell'heap di gioco (anche caricando salvataggi rapidi esistenti).
+
 ## 0.15.3 - 2026-12-06
 
 - Risolto un problema per cui edifici e scenari lontani erano visibili attraverso i muri nel renderer nativo.
