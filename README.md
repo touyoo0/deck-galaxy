@@ -86,7 +86,7 @@ bugs the recompilation may have. This table is updated as the playthrough goes.
 | 7 | ✅ Tested | Same as chapter 1. | Doubled/ghosted images in cutscenes (fixed in 0.15.1, [#77](../../pull/77)). |
 | 8 | ✅ Tested | Same as chapter 1. | Invisible composite enemies/objects in native renderer (fixed in 0.15.2, [#81](../../pull/81)); distant buildings showing through walls in native renderer (fixed in 0.15.3, [#83](../../pull/83)); freeze/crash after long sessions or cutscenes from EE callback stacks overflowing into the game heap (fixed in 0.15.4, [`a56cc8e`](../../commit/a56cc8e)). |
 | 9 | ✅ Tested | Same as chapter 1. | No bug found. |
-| 10 | ⏳ TBD | | |
+| 10 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 11 | ⏳ TBD | | |
 | 12 | ⏳ TBD | | |
 | 13 | ⏳ TBD | | |
