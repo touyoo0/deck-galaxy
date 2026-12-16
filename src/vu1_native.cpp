@@ -2407,6 +2407,9 @@ bool buildOutlinePiece(const Program &program, const uint8_t *data, uint32_t top
     const uint32_t weightBase = bones != 0u ? (positions + vu.half(top + 1u, 2)) : 0u;
 
     const uint32_t edgeCount = count / points;
+    // PACKED XYZF2 (reg 0x4) stores 24-bit Z in bits [27:4] of word 2 (shifted by FTOI4);
+    // PACKED XYZ2 (reg 0x5) stores Z unshifted in word 2.
+    const bool xyzf = ((static_cast<uint32_t>(vu.word(86, 2)) >> 4) & 0xFu) == 0x4u;
     for (uint32_t edge = 0; edge < edgeCount; ++edge)
     {
         float s[4][3];
@@ -2456,8 +2459,10 @@ bool buildOutlinePiece(const Program &program, const uint8_t *data, uint32_t top
         const float aCol = static_cast<float>(static_cast<uint32_t>(gsNativeFtoi(alpha * 64.0f, 1.0f)) & 0xFFu);
         const float *e0 = s[first];
         const float *e1 = s[first + 1u];
-        const float z0 = static_cast<float>(static_cast<uint32_t>(gsNativeFtoi(e0[2] + 0.0f, 16.0f)) & 0xFFFFFFFFu);
-        const float z1 = static_cast<float>(static_cast<uint32_t>(gsNativeFtoi(e1[2] + 0.0f, 16.0f)) & 0xFFFFFFFFu);
+        const uint32_t rawZ0 = static_cast<uint32_t>(gsNativeFtoi(e0[2] + 0.0f, 16.0f));
+        const uint32_t rawZ1 = static_cast<uint32_t>(gsNativeFtoi(e1[2] + 0.0f, 16.0f));
+        const float z0 = static_cast<float>(xyzf ? ((rawZ0 >> 4) & 0xFFFFFFu) : rawZ0);
+        const float z1 = static_cast<float>(xyzf ? ((rawZ1 >> 4) & 0xFFFFFFu) : rawZ1);
         const float shifts[4][2] = {{h, 0.0f}, {-h, 0.0f}, {0.0f, -h}, {0.0f, h}};
         const size_t base = mesh.vertices.size();
         mesh.vertices.resize(base + 24u);
@@ -2613,6 +2618,7 @@ bool buildShadowPiece(const Program &program, const uint8_t *data, uint32_t top,
 
     const float fr = facingRgba[0], fg = facingRgba[1], fb = facingRgba[2], fa = facingRgba[3];
     const float br = backingRgba[0], bg = backingRgba[1], bb = backingRgba[2], ba = backingRgba[3];
+    const bool xyzf = (static_cast<uint32_t>(vu.word(86, 2)) & 0xFu) == 0x4u;
 
     for (uint32_t first = 0; first < count; first += 3u)
     {
@@ -2653,7 +2659,8 @@ bool buildShadowPiece(const Program &program, const uint8_t *data, uint32_t top,
             s.z *= q;
             vx[j] = static_cast<float>(static_cast<uint16_t>(gsNativeFtoi(s.x, 16.0f))) / 16.0f;
             vy[j] = static_cast<float>(static_cast<uint16_t>(gsNativeFtoi(s.y, 16.0f))) / 16.0f;
-            vz[j] = static_cast<float>(static_cast<uint32_t>(gsNativeFtoi(s.z, 16.0f)));
+            const uint32_t rawZ = static_cast<uint32_t>(gsNativeFtoi(s.z, 16.0f));
+            vz[j] = static_cast<float>(xyzf ? ((rawZ >> 4) & 0xFFFFFFu) : rawZ);
         }
 
         constexpr uint8_t kFans[5][4] = {{0, 3, 4, 1}, {1, 4, 5, 2}, {2, 5, 3, 0}, {0, 1, 2, 2}, {5, 4, 3, 3}};
