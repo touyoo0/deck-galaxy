@@ -88,7 +88,7 @@ bugs the recompilation may have. This table is updated as the playthrough goes.
 | 9 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 10 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 11 | ✅ Tested | Same as chapter 1. | No bug found. |
-| 12 | ⏳ TBD | | |
+| 12 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 13 | ⏳ TBD | | |
 | Bonus: Alistair | ⏳ TBD | | |
 | The Ghost Ship | ⏳ TBD | | |
