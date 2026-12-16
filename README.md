@@ -89,7 +89,7 @@ bugs the recompilation may have. This table is updated as the playthrough goes.
 | 10 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 11 | ✅ Tested | Same as chapter 1. | No bug found. |
 | 12 | ✅ Tested | Same as chapter 1. | No bug found. |
-| 13 | ⏳ TBD | | |
+| 13 | ✅ Tested | Same as chapter 1. | Character outlines and shadows drawing in front of faces and bodies in native renderer (fixed in 0.15.5, [`8decddc`](../../commit/8decddc)). |
 | Bonus: Alistair | ⏳ TBD | | |
 | The Ghost Ship | ⏳ TBD | | |
 

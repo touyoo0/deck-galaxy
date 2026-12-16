@@ -5,6 +5,10 @@ les affiche dans cette langue. Les titres (`## version - date`) restent comme
 dans `CHANGELOG.md` : ce sont eux qui relient une version à sa traduction. Une
 version absente de ce fichier s'affiche en anglais.
 
+## 0.15.5 - 2026-12-16
+
+- Correction des contours et ombres des personnages passant devant les visages et les corps avec le moteur de rendu natif.
+
 ## 0.15.4 - 2026-12-07
 
 - Correction d'un blocage/crash après de longues sessions ou cinématiques causé par le débordement des piles de callbacks EE dans le tas du jeu (y compris depuis les sauvegardes rapides existantes).

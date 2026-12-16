@@ -5,6 +5,10 @@ inicio las muestra en este idioma. Los títulos (`## versión - fecha`) se
 quedan como en `CHANGELOG.md`: son los que unen una versión con su
 traducción. Una versión que falte en este archivo se muestra en inglés.
 
+## 0.15.5 - 2026-12-16
+
+- Corregidos los contornos y sombras de los personajes que se dibujaban delante de caras y cuerpos con el renderizador nativo.
+
 ## 0.15.4 - 2026-12-07
 
 - Corregido un bloqueo/cierre tras sesiones largas o cinemáticas causado por el desbordamiento de las pilas de callbacks EE sobre el heap del juego (incluso al cargar partidas rápidas existentes).

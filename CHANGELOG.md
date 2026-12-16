@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.15.5 - 2026-12-16
+
+- Fixed character outlines and shadows drawing in front of faces and bodies in the native renderer.
+
 ## 0.15.4 - 2026-12-07
 
 - Fixed a freeze/crash after long sessions or cutscenes caused by EE callback stacks overflowing into the game heap (including when loading existing save states).
